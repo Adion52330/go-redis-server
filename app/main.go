@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
@@ -29,25 +30,35 @@ func main() {
 			continue
 		}
 
-		go handlePing(conn)
+		
+		go handleClient(conn)
 	}
 }
 
-func handlePing(conn net.Conn) {
+func handleClient(conn net.Conn) {
 	defer conn.Close()
 
 	for {
 		buf := make([]byte, 1024)
-		_, err := conn.Read(buf)
+		n, err := conn.Read(buf)
 		if err != nil {
 			fmt.Println("Error reading from connection: ", err)
 			return
 		}
 
-		_, err = conn.Write([]byte("+PONG\r\n"))
-		if err != nil {
-			fmt.Println("Error responding to the ping: ", err)
-			break
+		parts := strings.Split(string(buf[:n]), "\r\n")
+		if len(parts) < 3 {
+			continue
+		}
+
+		switch strings.ToUpper(parts[2]) {
+		case "PING":
+			conn.Write([]byte("+PONG\r\n"))
+		case "ECHO":
+			if len(parts) >= 5 {
+				arg := parts[4]
+				conn.Write([]byte(fmt.Sprintf("$%d\r\n%s\r\n", len(arg), arg)))
+			}
 		}
 	}
 }
