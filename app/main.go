@@ -10,9 +10,48 @@ import (
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
 
+var (
+	db   = make(map[string]string)
+	dbMu sync.RWMutex
+
+	config   = make(map[string]string)
+	configMu sync.RWMutex
+)
+
+func initConfig() {
+	cwd, err := os.Getwd()
+	if err != nil {
+		cwd = "."
+	}
+
+	config = map[string]string{
+		"dir":            cwd,
+		"appendonly":     "no",
+		"appenddirname":  "appendonlydir",
+		"appendfilename": "appendonly.aof",
+		"appendfsync":    "everysec",
+	}
+}
+
+func initConfig() {
+	cwd, err := os.Getwd()
+	if err != nil {
+		cwd = "."
+	}
+
+	config = map[string]string{
+		"dir":            cwd,
+		"appendonly":     "no",
+		"appenddirname":  "appendonlydir",
+		"appendfilename": "appendonly.aof",
+		"appendfsync":    "everysec",
+	}
+}
+
 func main() {
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
 	fmt.Println("Logs from your program will appear here!")
+	initConfig()
 
 	// Uncomment the code below to pass the first stage
 	//
@@ -38,8 +77,6 @@ func main() {
 
 func handleClient(conn net.Conn) {
 	defer conn.Close()
-
-	db := make(map[string]string)
 
 	for {
 		buf := make([]byte, 1024)
@@ -85,6 +122,22 @@ func handleClient(conn net.Conn) {
 			}
 
 			conn.Write([]byte(fmt.Sprintf("+OK\r\n")))
+		
+		case "CONFIG":
+			if len(parts) >= 7 && strings.ToUpper(parts[4]) == "GET" {
+				param := strings.ToLower(parts[6])
+
+				configMu.RLock()
+				val, ok := config[param]
+				configMu.RUnlock()
+
+				if ok {
+					resp := fmt.Sprintf("*2\r\n$%d\r\n%s\r\n$%d\r\n%s\r\n", len(param), param, len(val), val)
+					conn.Write([]byte(resp))
+				} else {
+					conn.Write([]byte("*0\r\n"))
+				}
+			}
 		}
 	}
 }
