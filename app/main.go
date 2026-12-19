@@ -63,15 +63,16 @@ func handleClient(conn net.Conn) {
 			}
 		case "GET":
 			if len(parts) >= 5 {
-				key := parts[4]
-				value := db[key]
-				conn.Write([]byte(fmt.Sprintf("$%d\r\n%s\r\n", len(value), value)))
+				val, ok := db[parts[4]]
+				if ok {
+					conn.Write([]byte(fmt.Sprintf("$%d\r\n%s\r\n", len(val), val)))
+				} else {
+					conn.Write([]byte("$-1\r\n"))
+				}
 			}
 		case "SET":
-			if len(parts) >= 5 {
-				key := parts[4]
-				value := parts[5]
-				db[key] = value
+			if len(parts) >= 7 {
+				db[parts[4]] = parts[6]
 				conn.Write([]byte(fmt.Sprintf("+OK\r\n")))
 			}
 		}
