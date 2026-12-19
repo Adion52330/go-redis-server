@@ -38,6 +38,8 @@ func main() {
 func handleClient(conn net.Conn) {
 	defer conn.Close()
 
+	db := make(map[string]string)
+
 	for {
 		buf := make([]byte, 1024)
 		n, err := conn.Read(buf)
@@ -58,6 +60,19 @@ func handleClient(conn net.Conn) {
 			if len(parts) >= 5 {
 				arg := parts[4]
 				conn.Write([]byte(fmt.Sprintf("$%d\r\n%s\r\n", len(arg), arg)))
+			}
+		case "GET":
+			if len(parts) >= 5 {
+				key := parts[4]
+				value := db[key]
+				conn.Write([]byte(fmt.Sprintf("$%d\r\n%s\r\n", len(value), value)))
+			}
+		case "SET":
+			if len(parts) >= 5 {
+				key := parts[4]
+				value := parts[5]
+				db[key] = value
+				conn.Write([]byte(fmt.Sprintf("+OK\r\n")))
 			}
 		}
 	}
