@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"time"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
@@ -71,10 +72,19 @@ func handleClient(conn net.Conn) {
 				}
 			}
 		case "SET":
-			if len(parts) >= 7 {
-				db[parts[4]] = parts[6]
-				conn.Write([]byte(fmt.Sprintf("+OK\r\n")))
+			db[parts[4]] = parts[6]
+
+			if len(parts) > 8 && strings.ToUpper(parts[8]) == "PX" {
+				expiry, err := time.ParseDuration(parts[9] + "ms")
+				if err != nil {
+					continue
+				}
+				time.AfterFunc(expiry, func() {
+					delete(db, parts[4])
+				})
 			}
+
+			conn.Write([]byte(fmt.Sprintf("+OK\r\n")))
 		}
 	}
 }
