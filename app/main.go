@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"sync"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
@@ -17,21 +18,6 @@ var (
 	config   = make(map[string]string)
 	configMu sync.RWMutex
 )
-
-func initConfig() {
-	cwd, err := os.Getwd()
-	if err != nil {
-		cwd = "."
-	}
-
-	config = map[string]string{
-		"dir":            cwd,
-		"appendonly":     "no",
-		"appenddirname":  "appendonlydir",
-		"appendfilename": "appendonly.aof",
-		"appendfsync":    "everysec",
-	}
-}
 
 func initConfig() {
 	cwd, err := os.Getwd()
