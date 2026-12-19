@@ -75,7 +75,7 @@ func handleClient(conn net.Conn) {
 			db[parts[4]] = parts[6]
 
 			if len(parts) > 8 && strings.ToUpper(parts[8]) == "PX" {
-				expiry, err := time.ParseDuration(parts[9] + "ms")
+				expiry, err := time.ParseDuration(parts[10] + "ms")
 				if err != nil {
 					continue
 				}
