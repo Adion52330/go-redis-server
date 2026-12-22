@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"sync"
+	"path/filepath"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
@@ -40,6 +41,14 @@ func initConfig() {
 		"appenddirname":  *appenddirname,
 		"appendfilename": *appendfilename,
 		"appendfsync":    *appendfsync,
+	}
+
+	if config["appendonly"] == "yes" {
+		aofDir := filepath.Join(config["dir"], config["appenddirname"])
+		if err := os.MkdirAll(aofDir, 0755); err != nil {
+			fmt.Println("Failed to create AOF directory:", err)
+			os.Exit(1)
+		}
 	}
 }
 
