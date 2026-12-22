@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"flag"
 	"net"
 	"os"
 	"strings"
@@ -25,12 +26,20 @@ func initConfig() {
 		cwd = "."
 	}
 
+	dir := flag.String("dir", cwd, "working directory")
+	appendonly := flag.String("appendonly", "no", "enable AOF")
+	appenddirname := flag.String("appenddirname", "appendonlydir", "AOF directory name")
+	appendfilename := flag.String("appendfilename", "appendonly.aof", "AOF file name")
+	appendfsync := flag.String("appendfsync", "everysec", "AOF fsync policy")
+
+	flag.Parse()
+
 	config = map[string]string{
-		"dir":            cwd,
-		"appendonly":     "no",
-		"appenddirname":  "appendonlydir",
-		"appendfilename": "appendonly.aof",
-		"appendfsync":    "everysec",
+		"dir":            *dir,
+		"appendonly":     *appendonly,
+		"appenddirname":  *appenddirname,
+		"appendfilename": *appendfilename,
+		"appendfsync":    *appendfsync,
 	}
 }
 
@@ -112,7 +121,10 @@ func handleClient(conn net.Conn) {
 		case "CONFIG":
 			if len(parts) >= 7 && strings.ToUpper(parts[4]) == "GET" {
 				param := strings.ToLower(parts[6])
-
+				if param == "" {
+					conn.Write([]byte("*0\r\n"))
+					continue
+				}
 				configMu.RLock()
 				val, ok := config[param]
 				configMu.RUnlock()
