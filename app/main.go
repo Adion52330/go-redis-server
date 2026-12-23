@@ -49,7 +49,17 @@ func initConfig() {
 			fmt.Println("Failed to create AOF directory:", err)
 			os.Exit(1)
 		}
+
+		aofFilePath := filepath.Join(aofDir, config["appendfilename"]+".1.incr.aof")
+		f, err := os.OpenFile(aofFilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+		if err != nil {
+			fmt.Println("Failed to create AOF file:", err)
+			os.Exit(1)
+		}
+		f.Close()
 	}
+
+	
 }
 
 func main() {
