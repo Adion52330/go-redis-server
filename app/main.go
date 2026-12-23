@@ -1,14 +1,14 @@
 package main
 
 import (
-	"fmt"
 	"flag"
+	"fmt"
 	"net"
 	"os"
-	"strings"
-	"time"
-	"sync"
 	"path/filepath"
+	"strings"
+	"sync"
+	"time"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
@@ -50,16 +50,23 @@ func initConfig() {
 			os.Exit(1)
 		}
 
-		aofFilePath := filepath.Join(aofDir, config["appendfilename"]+".1.incr.aof")
+		aofFileName := config["appendfilename"] + ".1.incr.aof"
+		aofFilePath := filepath.Join(aofDir, aofFileName)
 		f, err := os.OpenFile(aofFilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 		if err != nil {
 			fmt.Println("Failed to create AOF file:", err)
 			os.Exit(1)
 		}
 		f.Close()
+
+		manifestPath := filepath.Join(aofDir, config["appendfilename"]+".manifest")
+		manifestContent := fmt.Sprintf("file %s seq 1 type i\n", aofFileName)
+		if err := os.WriteFile(manifestPath, []byte(manifestContent), 0644); err != nil {
+			fmt.Println("Failed to create AOF manifest file:", err)
+			os.Exit(1)
+		}
 	}
 
-	
 }
 
 func main() {
@@ -84,7 +91,6 @@ func main() {
 			continue
 		}
 
-		
 		go handleClient(conn)
 	}
 }
@@ -136,7 +142,7 @@ func handleClient(conn net.Conn) {
 			}
 
 			conn.Write([]byte(fmt.Sprintf("+OK\r\n")))
-		
+
 		case "CONFIG":
 			if len(parts) >= 7 && strings.ToUpper(parts[4]) == "GET" {
 				param := strings.ToLower(parts[6])
