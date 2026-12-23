@@ -9,6 +9,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"bufio"
+	"io"
+	"strconv"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
@@ -77,6 +80,8 @@ func initConfig() {
 		}
 
 		aofFilePath := filepath.Join(aofDir, aofFileName)
+		replayAOF(aofFilePath)
+
 		f, err := os.OpenFile(aofFilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 		if err != nil {
 			fmt.Println("Failed to open AOF file:", err)
@@ -101,6 +106,93 @@ func appendToAOF(rawCmd []byte) {
 	if config["appendfsync"] == "always" {
 		if err := aofFile.Sync(); err != nil {
 			fmt.Println("Failed to sync AOF:", err)
+		}
+	}
+}
+
+func parseRESPCommand(r *bufio.Reader) ([]string, error) {
+	line, err := r.ReadString('\n')
+	if err != nil {
+		return nil, err
+	}
+	line = strings.TrimSuffix(line, "\r\n")
+	if !strings.HasPrefix(line, "*") {
+		return nil, fmt.Errorf("expected array, got: %q", line)
+	}
+
+	count, err := strconv.Atoi(line[1:])
+	if err != nil {
+		return nil, err
+	}
+
+	args := make([]string, 0, count)
+	for i := 0; i < count; i++ {
+		lenLine, err := r.ReadString('\n')
+		if err != nil {
+			return nil, err
+		}
+		lenLine = strings.TrimSuffix(lenLine, "\r\n")
+		if !strings.HasPrefix(lenLine, "$") {
+			return nil, fmt.Errorf("expected bulk string, got: %q", lenLine)
+		}
+
+		strLen, err := strconv.Atoi(lenLine[1:])
+		if err != nil {
+			return nil, err
+		}
+
+		buf := make([]byte, strLen+2) // +2 for trailing \r\n
+		if _, err := io.ReadFull(r, buf); err != nil {
+			return nil, err
+		}
+		args = append(args, string(buf[:strLen]))
+	}
+	return args, nil
+}
+
+func replayAOF(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return
+		}
+		fmt.Println("Failed to open AOF for replay:", err)
+		os.Exit(1)
+	}
+	defer f.Close()
+
+	reader := bufio.NewReader(f)
+	for {
+		args, err := parseRESPCommand(reader)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			fmt.Println("Error replaying AOF:", err)
+			break
+		}
+		if len(args) == 0 {
+			continue
+		}
+
+		switch strings.ToUpper(args[0]) {
+		case "SET":
+			if len(args) >= 3 {
+				dbMu.Lock()
+				db[args[1]] = args[2]
+				dbMu.Unlock()
+
+				if len(args) >= 5 && strings.ToUpper(args[3]) == "PX" {
+					if expiry, err := time.ParseDuration(args[4] + "ms"); err == nil {
+						key := args[1]
+						time.AfterFunc(expiry, func() {
+							dbMu.Lock()
+							delete(db, key)
+							dbMu.Unlock()
+						})
+					}
+				}
+			}
 		}
 	}
 }
