@@ -19,6 +19,9 @@ var (
 
 	config   = make(map[string]string)
 	configMu sync.RWMutex
+
+	aofFile *os.File
+	aofMu   sync.Mutex
 )
 
 func initConfig() {
@@ -50,23 +53,56 @@ func initConfig() {
 			os.Exit(1)
 		}
 
+		manifestPath := filepath.Join(aofDir, config["appendfilename"]+".manifest")
 		aofFileName := config["appendfilename"] + ".1.incr.aof"
+
+		if data, err := os.ReadFile(manifestPath); err == nil {
+			// Manifest already exists: find the active incremental ("type i") file
+			for _, line := range strings.Split(string(data), "\n") {
+				fields := strings.Fields(line)
+				if len(fields) >= 6 && fields[0] == "file" && fields[5] == "i" {
+					aofFileName = fields[1]
+					break
+				}
+			}
+		} else if os.IsNotExist(err) {
+			manifestContent := fmt.Sprintf("file %s seq 1 type i\n", aofFileName)
+			if err := os.WriteFile(manifestPath, []byte(manifestContent), 0644); err != nil {
+				fmt.Println("Failed to create AOF manifest file:", err)
+				os.Exit(1)
+			}
+		} else {
+			fmt.Println("Failed to read AOF manifest file:", err)
+			os.Exit(1)
+		}
+
 		aofFilePath := filepath.Join(aofDir, aofFileName)
 		f, err := os.OpenFile(aofFilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 		if err != nil {
-			fmt.Println("Failed to create AOF file:", err)
+			fmt.Println("Failed to open AOF file:", err)
 			os.Exit(1)
 		}
-		f.Close()
-
-		manifestPath := filepath.Join(aofDir, config["appendfilename"]+".manifest")
-		manifestContent := fmt.Sprintf("file %s seq 1 type i\n", aofFileName)
-		if err := os.WriteFile(manifestPath, []byte(manifestContent), 0644); err != nil {
-			fmt.Println("Failed to create AOF manifest file:", err)
-			os.Exit(1)
-		}
+		aofFile = f
 	}
 
+}
+
+func appendToAOF(rawCmd []byte) {
+	if aofFile == nil {
+		return
+	}
+	aofMu.Lock()
+	defer aofMu.Unlock()
+
+	if _, err := aofFile.Write(rawCmd); err != nil {
+		fmt.Println("Failed to write to AOF:", err)
+		return
+	}
+	if config["appendfsync"] == "always" {
+		if err := aofFile.Sync(); err != nil {
+			fmt.Println("Failed to sync AOF:", err)
+		}
+	}
 }
 
 func main() {
@@ -141,7 +177,8 @@ func handleClient(conn net.Conn) {
 				})
 			}
 
-			conn.Write([]byte(fmt.Sprintf("+OK\r\n")))
+			appendToAOF(buf[:n])
+			conn.Write([]byte("+OK\r\n"))
 
 		case "CONFIG":
 			if len(parts) >= 7 && strings.ToUpper(parts[4]) == "GET" {
