@@ -16,6 +16,16 @@ import (
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
 
+var allowedInSubscribedMode = map[string]bool{
+	"SUBSCRIBE":    true,
+	"UNSUBSCRIBE":  true,
+	"PSUBSCRIBE":   true,
+	"PUNSUBSCRIBE": true,
+	"PING":         true,
+	"QUIT":         true,
+	"RESET":        true,
+}
+
 var (
 	db   = make(map[string]string)
 	dbMu sync.RWMutex
@@ -254,8 +264,18 @@ func handleClient(conn net.Conn) {
 		if len(parts) < 3 {
 			continue
 		}
+		cmd := strings.ToUpper(parts[2])
 
-		switch strings.ToUpper(parts[2]) {
+		if len(subscribed) > 0 && !allowedInSubscribedMode[cmd] {
+			errMsg := fmt.Sprintf(
+				"-ERR Can't execute '%s': only (P|S)SUBSCRIBE / (P|S)UNSUBSCRIBE / PING / QUIT / RESET are allowed in this context\r\n",
+				strings.ToLower(cmd),
+			)
+			conn.Write([]byte(errMsg))
+			continue
+		}
+
+		switch cmd {
 		case "PING":
 			conn.Write([]byte("+PONG\r\n"))
 		case "ECHO":
