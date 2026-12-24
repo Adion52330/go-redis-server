@@ -44,6 +44,7 @@ func handleClient(conn net.Conn) {
 		channelsMu.Unlock()
 		conn.Close()
 	}()
+}
 
 func initConfig() {
 	cwd, err := os.Getwd()
