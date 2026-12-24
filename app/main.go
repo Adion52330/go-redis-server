@@ -315,12 +315,26 @@ func handleClient(conn net.Conn) {
 		case "PUBLISH":
 			if len(parts) >= 7 {
 				ch := parts[4]
+				msg := parts[6]
 
+				// Copy subscriber connections under the read lock so network I/O doesn't block other clients
 				channelsMu.RLock()
-				count := len(channels[ch])
+				subs := make([]net.Conn, 0, len(channels[ch]))
+				for subConn := range channels[ch] {
+					subs = append(subs, subConn)
+				}
 				channelsMu.RUnlock()
 
-				conn.Write([]byte(fmt.Sprintf(":%d\r\n", count)))
+				payload := []byte(fmt.Sprintf(
+					"*3\r\n$7\r\nmessage\r\n$%d\r\n%s\r\n$%d\r\n%s\r\n",
+					len(ch), ch, len(msg), msg,
+				))
+
+				for _, subConn := range subs {
+					subConn.Write(payload)
+				}
+
+				conn.Write([]byte(fmt.Sprintf(":%d\r\n", len(subs))))
 			}
 
 		case "CONFIG":
