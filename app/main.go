@@ -337,6 +337,28 @@ func handleClient(conn net.Conn) {
 				conn.Write([]byte(fmt.Sprintf(":%d\r\n", len(subs))))
 			}
 
+		case "UNSUBSCRIBE":
+			for i := 4; i < len(parts)-1; i += 2 {
+				ch := parts[i]
+				if ch == "" {
+					continue
+				}
+
+				if subscribed[ch] {
+					delete(subscribed, ch)
+
+					channelsMu.Lock()
+					delete(channels[ch], conn)
+					if len(channels[ch]) == 0 {
+						delete(channels, ch)
+					}
+					channelsMu.Unlock()
+				}
+
+				resp := fmt.Sprintf("*3\r\n$11\r\nunsubscribe\r\n$%d\r\n%s\r\n:%d\r\n", len(ch), ch, len(subscribed))
+				conn.Write([]byte(resp))
+			}
+
 		case "CONFIG":
 			if len(parts) >= 7 && strings.ToUpper(parts[4]) == "GET" {
 				param := strings.ToLower(parts[6])
