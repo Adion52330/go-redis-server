@@ -30,22 +30,6 @@ var (
 	channelsMu sync.RWMutex
 )
 
-func handleClient(conn net.Conn) {
-	subscribed := make(map[string]bool)
-
-	defer func() {
-		channelsMu.Lock()
-		for ch := range subscribed {
-			delete(channels[ch], conn)
-			if len(channels[ch]) == 0 {
-				delete(channels, ch)
-			}
-		}
-		channelsMu.Unlock()
-		conn.Close()
-	}()
-}
-
 func initConfig() {
 	cwd, err := os.Getwd()
 	if err != nil {
