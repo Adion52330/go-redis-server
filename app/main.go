@@ -228,6 +228,19 @@ func main() {
 
 func handleClient(conn net.Conn) {
 	defer conn.Close()
+	subscribed := make(map[string]bool)
+
+	defer func() {
+		channelsMu.Lock()
+		for ch := range subscribed {
+			delete(channels[ch], conn)
+			if len(channels[ch]) == 0 {
+				delete(channels, ch)
+			}
+		}
+		channelsMu.Unlock()
+		conn.Close()
+	}()
 
 	for {
 		buf := make([]byte, 1024)
