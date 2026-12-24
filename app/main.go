@@ -277,6 +277,11 @@ func handleClient(conn net.Conn) {
 
 		switch cmd {
 		case "PING":
+			if len(subscribed) > 0 {
+				conn.Write([]byte("*2\r\n$4\r\npong\r\n$0\r\n\r\n"))
+			} else {
+				conn.Write([]byte("+PONG\r\n"))
+			}
 			conn.Write([]byte("+PONG\r\n"))
 		case "ECHO":
 			if len(parts) >= 5 {
