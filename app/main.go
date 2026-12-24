@@ -282,7 +282,6 @@ func handleClient(conn net.Conn) {
 			} else {
 				conn.Write([]byte("+PONG\r\n"))
 			}
-			conn.Write([]byte("+PONG\r\n"))
 		case "ECHO":
 			if len(parts) >= 5 {
 				arg := parts[4]
