@@ -311,6 +311,17 @@ func handleClient(conn net.Conn) {
 
 			appendToAOF(buf[:n])
 			conn.Write([]byte("+OK\r\n"))
+		
+		case "PUBLISH":
+			if len(parts) >= 7 {
+				ch := parts[4]
+
+				channelsMu.RLock()
+				count := len(channels[ch])
+				channelsMu.RUnlock()
+
+				conn.Write([]byte(fmt.Sprintf(":%d\r\n", count)))
+			}
 
 		case "CONFIG":
 			if len(parts) >= 7 && strings.ToUpper(parts[4]) == "GET" {
