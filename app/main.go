@@ -25,7 +25,25 @@ var (
 
 	aofFile *os.File
 	aofMu   sync.Mutex
+
+	channels   = make(map[string]map[net.Conn]bool)
+	channelsMu sync.RWMutex
 )
+
+func handleClient(conn net.Conn) {
+	subscribed := make(map[string]bool)
+
+	defer func() {
+		channelsMu.Lock()
+		for ch := range subscribed {
+			delete(channels[ch], conn)
+			if len(channels[ch]) == 0 {
+				delete(channels, ch)
+			}
+		}
+		channelsMu.Unlock()
+		conn.Close()
+	}()
 
 func initConfig() {
 	cwd, err := os.Getwd()
@@ -289,6 +307,25 @@ func handleClient(conn net.Conn) {
 				} else {
 					conn.Write([]byte("*0\r\n"))
 				}
+			}
+		case "SUBSCRIBE":
+			for i := 4; i < len(parts)-1; i += 2 {
+				ch := parts[i]
+				if ch == "" {
+					continue
+				}
+
+				channelsMu.Lock()
+				if channels[ch] == nil {
+					channels[ch] = make(map[net.Conn]bool)
+				}
+				channels[ch][conn] = true
+				channelsMu.Unlock()
+
+				subscribed[ch] = true
+
+				resp := fmt.Sprintf("*3\r\n$9\r\nsubscribe\r\n$%d\r\n%s\r\n:%d\r\n", len(ch), ch, len(subscribed))
+				conn.Write([]byte(resp))
 			}
 		}
 	}
