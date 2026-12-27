@@ -367,11 +367,12 @@ func main() {
 	// Uncomment the code below to pass the first stage
 	//
 	if config["replicaof"] != "" {
-		connectToMaster(config["replicaof"])
+		go connectToMaster(config["replicaof"])
 	}
 
 	addr := "0.0.0.0:" + config["port"]
 	l, err := net.Listen("tcp", addr)
+
 	if err != nil {
 		fmt.Println("Failed to bind to port", config["port"])
 		os.Exit(1)
