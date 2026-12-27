@@ -204,8 +204,9 @@ func connectToMaster(replicaof string) {
 	}
 
 	// Continuously read and apply propagated commands from the master silently
+	offset := 0
 	for {
-		args, err := parseRESPCommand(reader)
+		args, cmdBytes, err := parseRESPCommandWithSize(reader)
 		if err == io.EOF {
 			return
 		}
@@ -238,14 +239,64 @@ func connectToMaster(replicaof string) {
 
 		case "REPLCONF":
 			if len(args) >= 2 && strings.ToUpper(args[1]) == "GETACK" {
-				ack := "*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$1\r\n0\r\n"
+				offsetStr := strconv.Itoa(offset)
+				ack := fmt.Sprintf("*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$%d\r\n%s\r\n", len(offsetStr), offsetStr)
 				if _, err := conn.Write([]byte(ack)); err != nil {
 					fmt.Println("Failed to send REPLCONF ACK:", err)
 					return
 				}
 			}
 		}
+
+		// Add this command's byte size after processing so GETACK excludes itself
+		offset += cmdBytes
 	}
+}
+
+func parseRESPCommandWithSize(r *bufio.Reader) ([]string, int, error) {
+	line, err := r.ReadString('\n')
+	if err != nil {
+		return nil, 0, err
+	}
+	bytesRead := len(line)
+
+	trimmed := strings.TrimSuffix(line, "\r\n")
+	if !strings.HasPrefix(trimmed, "*") {
+		return nil, bytesRead, fmt.Errorf("expected array, got: %q", trimmed)
+	}
+
+	count, err := strconv.Atoi(trimmed[1:])
+	if err != nil {
+		return nil, bytesRead, err
+	}
+
+	args := make([]string, 0, count)
+	for i := 0; i < count; i++ {
+		lenLine, err := r.ReadString('\n')
+		if err != nil {
+			return nil, bytesRead, err
+		}
+		bytesRead += len(lenLine)
+
+		lenTrimmed := strings.TrimSuffix(lenLine, "\r\n")
+		if !strings.HasPrefix(lenTrimmed, "$") {
+			return nil, bytesRead, fmt.Errorf("expected bulk string, got: %q", lenTrimmed)
+		}
+
+		strLen, err := strconv.Atoi(lenTrimmed[1:])
+		if err != nil {
+			return nil, bytesRead, err
+		}
+
+		buf := make([]byte, strLen+2) // +2 for trailing \r\n
+		n, err := io.ReadFull(r, buf)
+		bytesRead += n
+		if err != nil {
+			return nil, bytesRead, err
+		}
+		args = append(args, string(buf[:strLen]))
+	}
+	return args, bytesRead, nil
 }
 
 func appendToAOF(rawCmd []byte) {
