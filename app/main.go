@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"io"
@@ -505,6 +506,17 @@ func handleClient(conn net.Conn) {
 		case "PSYNC":
 			resp := fmt.Sprintf("+FULLRESYNC %s 0\r\n", masterReplID)
 			conn.Write([]byte(resp))
+
+			emptyRDBHex := "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa08616f662d62617365c000fff06e3bfec0ff5aa2"
+			emptyRDB, err := hex.DecodeString(emptyRDBHex)
+			if err != nil {
+				fmt.Println("Failed to decode empty RDB:", err)
+				continue
+			}
+
+			header := fmt.Sprintf("$%d\r\n", len(emptyRDB))
+			conn.Write([]byte(header))
+			conn.Write(emptyRDB)
 		}
 	}
 }
