@@ -502,6 +502,9 @@ func handleClient(conn net.Conn) {
 			}
 		case "REPLCONF":
 			conn.Write([]byte("+OK\r\n"))
+		case "PSYNC":
+			resp := fmt.Sprintf("+FULLRESYNC %s 0\r\n", masterReplID)
+			conn.Write([]byte(resp))
 		}
 	}
 }
