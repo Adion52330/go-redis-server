@@ -53,5 +53,3 @@ Tested locally using `redis-benchmark` (50 concurrent clients, in-memory mode wi
 - **Low median latency:** `p50` stays between `0.143 ms` and `0.159 ms` even under 10k random keys and 512-byte payloads.
 - **Minimal keyspace/payload degradation:** Expanding the keyspace to 10k keys drops `GET` throughput by ~9%, and increasing payloads to 512 bytes lowers `GET` slightly due to formatting and writing larger RESP bulk strings back to clients.
 ```[cite: 23, 24, 25]
-
-*(If you want an even better note for interviews: if you ever revisit this project, swapping `strings.Split` for `bufio.Reader` + `parseRESPCommand` would unlock pipelining `-P 16`, which typically pushes throughput several times higher.)*
