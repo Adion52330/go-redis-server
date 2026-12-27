@@ -1,0 +1,3 @@
+appendonlydir/
+*.aof
+*.manifest
