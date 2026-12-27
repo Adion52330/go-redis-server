@@ -47,6 +47,7 @@ func initConfig() {
 	}
 
 	dir := flag.String("dir", cwd, "working directory")
+	port := flag.String("port", "6379", "server port")
 	appendonly := flag.String("appendonly", "no", "enable AOF")
 	appenddirname := flag.String("appenddirname", "appendonlydir", "AOF directory name")
 	appendfilename := flag.String("appendfilename", "appendonly.aof", "AOF file name")
@@ -58,6 +59,7 @@ func initConfig() {
 		"dir":            *dir,
 		"appendonly":     *appendonly,
 		"appenddirname":  *appenddirname,
+		"port": *port,
 		"appendfilename": *appendfilename,
 		"appendfsync":    *appendfsync,
 	}
@@ -217,9 +219,10 @@ func main() {
 
 	// Uncomment the code below to pass the first stage
 	//
-	l, err := net.Listen("tcp", "0.0.0.0:6379")
+	addr := "0.0.0.0:" + config["port"]
+	l, err := net.Listen("tcp", addr)
 	if err != nil {
-		fmt.Println("Failed to bind to port 6379")
+		fmt.Println("Failed to bind to port", config["port"])
 		os.Exit(1)
 	}
 
