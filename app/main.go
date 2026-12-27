@@ -1,20 +1,24 @@
 package main
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"bufio"
-	"io"
-	"strconv"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
+var (
+	masterReplID     = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb"
+	masterReplOffset = 0
+)
 
 var allowedInSubscribedMode = map[string]bool{
 	"SUBSCRIBE":    true,
@@ -316,7 +320,7 @@ func handleClient(conn net.Conn) {
 
 			appendToAOF(buf[:n])
 			conn.Write([]byte("+OK\r\n"))
-		
+
 		case "PUBLISH":
 			if len(parts) >= 7 {
 				ch := parts[4]
@@ -418,6 +422,8 @@ func handleClient(conn net.Conn) {
 				info := strings.Join([]string{
 					"# Replication",
 					"role:" + role,
+					"master_replid:" + masterReplID,
+					fmt.Sprintf("master_repl_offset:%d", masterReplOffset),
 				}, "\r\n")
 				resp := fmt.Sprintf("$%d\r\n%s\r\n", len(info), info)
 				conn.Write([]byte(resp))
