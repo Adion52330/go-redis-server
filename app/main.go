@@ -665,7 +665,10 @@ func handleClient(conn net.Conn) {
 			replicas = append(replicas, conn)
 			replicasMu.Unlock()
 		case "WAIT":
-			conn.Write([]byte(":0\r\n"))
+			replicasMu.Lock()
+			count := len(replicas)
+			replicasMu.Unlock()
+			conn.Write([]byte(fmt.Sprintf(":%d\r\n", count)))
 		}
 	}
 }
