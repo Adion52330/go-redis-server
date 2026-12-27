@@ -126,20 +126,43 @@ func connectToMaster(replicaof string) {
 		fmt.Println("Failed to connect to master:", err)
 		return
 	}
-	// Note: In later stages, you'll keep this connection open to complete
-	// the handshake (REPLCONF, PSYNC) and receive propagated commands.
 	defer conn.Close()
 
-	// Step 1: Send PING as a RESP array
+	reader := bufio.NewReader(conn)
+
+	// Step 1: Send PING
 	if _, err := conn.Write([]byte("*1\r\n$4\r\nPING\r\n")); err != nil {
 		fmt.Println("Failed to send PING to master:", err)
 		return
 	}
-
-	// Read the +PONG response so the connection stays in sync
-	reader := bufio.NewReader(conn)
 	if _, err := reader.ReadString('\n'); err != nil {
 		fmt.Println("Failed to read PING response from master:", err)
+		return
+	}
+
+	// Step 2a: Send REPLCONF listening-port <PORT>
+	configMu.RLock()
+	port := config["port"]
+	configMu.RUnlock()
+
+	replConfPort := fmt.Sprintf("*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$%d\r\n%s\r\n", len(port), port)
+	if _, err := conn.Write([]byte(replConfPort)); err != nil {
+		fmt.Println("Failed to send REPLCONF listening-port:", err)
+		return
+	}
+	if _, err := reader.ReadString('\n'); err != nil {
+		fmt.Println("Failed to read REPLCONF listening-port response:", err)
+		return
+	}
+
+	// Step 2b: Send REPLCONF capa psync2
+	replConfCapa := "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n"
+	if _, err := conn.Write([]byte(replConfCapa)); err != nil {
+		fmt.Println("Failed to send REPLCONF capa psync2:", err)
+		return
+	}
+	if _, err := reader.ReadString('\n'); err != nil {
+		fmt.Println("Failed to read REPLCONF capa psync2 response:", err)
 		return
 	}
 }
