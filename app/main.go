@@ -21,6 +21,11 @@ var (
 	masterReplOffset = 0
 )
 
+var (
+	replicas   []net.Conn
+	replicasMu sync.Mutex
+)
+
 var allowedInSubscribedMode = map[string]bool{
 	"SUBSCRIBE":    true,
 	"UNSUBSCRIBE":  true,
@@ -285,6 +290,21 @@ func replayAOF(path string) {
 	}
 }
 
+func propagateToReplicas(rawCmd []byte) {
+	replicasMu.Lock()
+	defer replicasMu.Unlock()
+
+	active := replicas[:0]
+	for _, repConn := range replicas {
+		if _, err := repConn.Write(rawCmd); err != nil {
+			// Drop replicas that have disconnected
+			continue
+		}
+		active = append(active, repConn)
+	}
+	replicas = active
+}
+
 func main() {
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
 	fmt.Println("Logs from your program will appear here!")
@@ -377,19 +397,25 @@ func handleClient(conn net.Conn) {
 				}
 			}
 		case "SET":
+			dbMu.Lock()
 			db[parts[4]] = parts[6]
+			dbMu.Unlock()
 
 			if len(parts) > 8 && strings.ToUpper(parts[8]) == "PX" {
 				expiry, err := time.ParseDuration(parts[10] + "ms")
 				if err != nil {
 					continue
 				}
+				key := parts[4]
 				time.AfterFunc(expiry, func() {
-					delete(db, parts[4])
+					dbMu.Lock()
+					delete(db, key)
+					dbMu.Unlock()
 				})
 			}
 
 			appendToAOF(buf[:n])
+			propagateToReplicas(buf[:n])
 			conn.Write([]byte("+OK\r\n"))
 
 		case "PUBLISH":
@@ -517,6 +543,10 @@ func handleClient(conn net.Conn) {
 			header := fmt.Sprintf("$%d\r\n", len(emptyRDB))
 			conn.Write([]byte(header))
 			conn.Write(emptyRDB)
+
+			replicasMu.Lock()
+			replicas = append(replicas, conn)
+			replicasMu.Unlock()
 		}
 	}
 }
