@@ -500,6 +500,8 @@ func handleClient(conn net.Conn) {
 			} else {
 				conn.Write([]byte("$0\r\n\r\n"))
 			}
+		case "REPLCONF":
+			conn.Write([]byte("+OK\r\n"))
 		}
 	}
 }
