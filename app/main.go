@@ -16,6 +16,17 @@ import (
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
+type Replica struct {
+	conn      net.Conn
+	ackOffset int
+}
+
+var (
+	replicas   []*Replica
+	replicasMu sync.Mutex
+	ackCh      = make(chan struct{}, 100) // Signals whenever any replica sends an ACK
+)
+
 var (
 	masterReplID     = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb"
 	masterReplOffset = 0
@@ -408,13 +419,14 @@ func propagateToReplicas(rawCmd []byte) {
 	replicasMu.Lock()
 	defer replicasMu.Unlock()
 
+	masterReplOffset += len(rawCmd)
+
 	active := replicas[:0]
-	for _, repConn := range replicas {
-		if _, err := repConn.Write(rawCmd); err != nil {
-			// Drop replicas that have disconnected
+	for _, rep := range replicas {
+		if _, err := rep.conn.Write(rawCmd); err != nil {
 			continue
 		}
-		active = append(active, repConn)
+		active = append(active, rep)
 	}
 	replicas = active
 }
@@ -645,6 +657,26 @@ func handleClient(conn net.Conn) {
 				conn.Write([]byte("$0\r\n\r\n"))
 			}
 		case "REPLCONF":
+			if len(parts) >= 7 && strings.ToUpper(parts[4]) == "ACK" {
+				ackOffset, err := strconv.Atoi(parts[6])
+				if err == nil {
+					replicasMu.Lock()
+					for _, rep := range replicas {
+						if rep.conn == conn {
+							rep.ackOffset = ackOffset
+							break
+						}
+					}
+					replicasMu.Unlock()
+
+					// Non-blocking notify so any waiting WAIT call re-checks immediately
+					select {
+					case ackCh <- struct{}{}:
+					default:
+					}
+				}
+				continue // Do not reply +OK to REPLCONF ACK
+			}
 			conn.Write([]byte("+OK\r\n"))
 		case "PSYNC":
 			resp := fmt.Sprintf("+FULLRESYNC %s 0\r\n", masterReplID)
@@ -662,13 +694,74 @@ func handleClient(conn net.Conn) {
 			conn.Write(emptyRDB)
 
 			replicasMu.Lock()
-			replicas = append(replicas, conn)
+			rep := &Replica{conn: conn, ackOffset: 0}
+			replicas = append(replicas, rep)
 			replicasMu.Unlock()
 		case "WAIT":
+			if len(parts) < 7 {
+				conn.Write([]byte(":0\r\n"))
+				continue
+			}
+
+			numReplicas, err1 := strconv.Atoi(parts[4])
+			timeoutMs, err2 := strconv.Atoi(parts[6])
+			if err1 != nil || err2 != nil {
+				conn.Write([]byte(":0\r\n"))
+				continue
+			}
+
 			replicasMu.Lock()
-			count := len(replicas)
+			targetOffset := masterReplOffset
+			acked := 0
+			for _, rep := range replicas {
+				if rep.ackOffset >= targetOffset {
+					acked++
+				}
+			}
+
+			// No pending writes or enough replicas already in sync
+			if targetOffset == 0 || acked >= numReplicas || len(replicas) == 0 {
+				replicasMu.Unlock()
+				conn.Write([]byte(fmt.Sprintf(":%d\r\n", acked)))
+				continue
+			}
+
+			// Ask lagging replicas for their current offset
+			getAckCmd := []byte("*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n")
+			for _, rep := range replicas {
+				if rep.ackOffset < targetOffset {
+					rep.conn.Write(getAckCmd)
+				}
+			}
 			replicasMu.Unlock()
-			conn.Write([]byte(fmt.Sprintf(":%d\r\n", count)))
+
+			timer := time.NewTimer(time.Duration(timeoutMs) * time.Millisecond)
+			for acked < numReplicas {
+				select {
+				case <-ackCh:
+					replicasMu.Lock()
+					acked = 0
+					for _, rep := range replicas {
+						if rep.ackOffset >= targetOffset {
+							acked++
+						}
+					}
+					replicasMu.Unlock()
+				case <-timer.C:
+					replicasMu.Lock()
+					acked = 0
+					for _, rep := range replicas {
+						if rep.ackOffset >= targetOffset {
+							acked++
+						}
+					}
+					replicasMu.Unlock()
+					goto doneWait
+				}
+			}
+		doneWait:
+			timer.Stop()
+			conn.Write([]byte(fmt.Sprintf(":%d\r\n", acked)))
 		}
 	}
 }
