@@ -1,33 +1,34 @@
-[![progress-banner](https://backend.codecrafters.io/progress/redis/f602d026-19c9-4326-a427-eb4a07517e88)](https://app.codecrafters.io/users/Adion52330?r=2qF)
+# go-redi-server
 
-This is a starting point for Go solutions to the
-["Build Your Own Redis" Challenge](https://codecrafters.io/challenges/redis).
+A Redis-compatible in-memory key-value server written from scratch in Go. Built to explore TCP networking, RESP2 wire framing, leader-follower replication, publish/subscribe messaging, and Append-Only File (AOF) persistence.
 
-In this challenge, you'll build a toy Redis clone that's capable of handling
-basic commands like `PING`, `SET` and `GET`. Along the way we'll learn about
-event loops, the Redis protocol and more.
+## Features
 
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
+- **Core Protocol & Key-Value Store**
+  - Concurrent TCP server handling multiple clients via goroutines
+  - RESP2 command parsing and length-prefixed bulk string encoding
+  - `PING`, `ECHO`, `GET`, and `SET` with millisecond `PX` expiration
+  - `CONFIG GET` for runtime server configuration
+- **Leader-Follower Replication**
+  - Custom port (`--port`) and replica mode (`--replicaof "<host> <port>"`)
+  - `INFO replication` reporting role, `master_replid`, and `master_repl_offset`
+  - Full replica handshake: `PING` → `REPLCONF listening-port` → `REPLCONF capa psync2` → `PSYNC ? -1`
+  - Empty RDB snapshot transfer (`+FULLRESYNC` followed by binary RDB payload)
+  - Asynchronous write command propagation from master to connected replicas
+  - Byte-offset tracking and `REPLCONF GETACK *` / `REPLCONF ACK <offset>` handling
+  - Blocking `WAIT <numreplicas> <timeout>` using a notification channel and timer
+- **Pub/Sub Messaging**
+  - `SUBSCRIBE`, `UNSUBSCRIBE`, and `PUBLISH` across named channels
+  - Subscribed-mode command restrictions (allows `PING`, `SUBSCRIBE`, `UNSUBSCRIBE`, `PSUBSCRIBE`, `PUNSUBSCRIBE`, `QUIT`, `RESET`)
+  - Automatic cleanup of subscriber connections on disconnect
+- **AOF Persistence**
+  - Configurable via `--appendonly`, `--dir`, `--appenddirname`, `--appendfilename`, and `--appendfsync`
+  - Creates and reads the AOF manifest (`.manifest`) to track incremental `.incr.aof` files
+  - Appends write commands in RESP format with `appendfsync always` support
+  - Replays the AOF file on startup to restore in-memory state and `PX` expirations
 
-# Passing the first stage
+## Quickstart
 
-The entry point for your Redis implementation is in `app/main.go`. Study and
-uncomment the relevant code, then run the command below to execute the tests on
-our servers:
-
-```sh
-codecrafters submit
-```
-
-That's all!
-
-# Stage 2 & beyond
-
-Note: This section is for stages 2 and beyond.
-
-1. Ensure you have `go (1.27)` installed locally
-1. Run `./your_program.sh` to run your Redis server, which is implemented in
-   `app/main.go`.
-1. Run `codecrafters submit` to submit your solution to CodeCrafters. Test
-   output will be streamed to your terminal.
+### Build & Run (Default Master on port 6379)
+```bash
+go run .
