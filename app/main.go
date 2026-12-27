@@ -32,11 +32,6 @@ var (
 	masterReplOffset = 0
 )
 
-var (
-	replicas   []net.Conn
-	replicasMu sync.Mutex
-)
-
 var allowedInSubscribedMode = map[string]bool{
 	"SUBSCRIBE":    true,
 	"UNSUBSCRIBE":  true,
