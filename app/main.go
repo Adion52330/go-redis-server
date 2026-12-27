@@ -183,6 +183,60 @@ func connectToMaster(replicaof string) {
 		fmt.Println("Failed to read PSYNC response from master:", err)
 		return
 	}
+
+	// Read and discard the RDB file: $<length>\r\n<binary_contents> (no trailing \r\n)
+	rdbHeader, err := reader.ReadString('\n')
+	if err != nil {
+		fmt.Println("Failed to read RDB header:", err)
+		return
+	}
+	rdbHeader = strings.TrimSuffix(rdbHeader, "\r\n")
+	if strings.HasPrefix(rdbHeader, "$") {
+		rdbLen, err := strconv.Atoi(rdbHeader[1:])
+		if err != nil {
+			fmt.Println("Invalid RDB length:", err)
+			return
+		}
+		if _, err := io.CopyN(io.Discard, reader, int64(rdbLen)); err != nil {
+			fmt.Println("Failed to read RDB contents:", err)
+			return
+		}
+	}
+
+	// Continuously read and apply propagated commands from the master silently
+	for {
+		args, err := parseRESPCommand(reader)
+		if err == io.EOF {
+			return
+		}
+		if err != nil {
+			fmt.Println("Error parsing command from master:", err)
+			return
+		}
+		if len(args) == 0 {
+			continue
+		}
+
+		switch strings.ToUpper(args[0]) {
+		case "SET":
+			if len(args) >= 3 {
+				key, val := args[1], args[2]
+				dbMu.Lock()
+				db[key] = val
+				dbMu.Unlock()
+
+				if len(args) >= 5 && strings.ToUpper(args[3]) == "PX" {
+					if expiry, err := time.ParseDuration(args[4] + "ms"); err == nil {
+						time.AfterFunc(expiry, func() {
+							dbMu.Lock()
+							delete(db, key)
+							dbMu.Unlock()
+						})
+					}
+				}
+			}
+		}
+	}
 }
 
 func appendToAOF(rawCmd []byte) {
@@ -389,7 +443,9 @@ func handleClient(conn net.Conn) {
 			}
 		case "GET":
 			if len(parts) >= 5 {
+				dbMu.RLock()
 				val, ok := db[parts[4]]
+				dbMu.RUnlock()
 				if ok {
 					conn.Write([]byte(fmt.Sprintf("$%d\r\n%s\r\n", len(val), val)))
 				} else {
