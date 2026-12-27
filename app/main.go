@@ -48,6 +48,7 @@ func initConfig() {
 
 	dir := flag.String("dir", cwd, "working directory")
 	port := flag.String("port", "6379", "server port")
+	replicaof := flag.String("replicaof", "", "master host and port")
 	appendonly := flag.String("appendonly", "no", "enable AOF")
 	appenddirname := flag.String("appenddirname", "appendonlydir", "AOF directory name")
 	appendfilename := flag.String("appendfilename", "appendonly.aof", "AOF file name")
@@ -57,9 +58,10 @@ func initConfig() {
 
 	config = map[string]string{
 		"dir":            *dir,
+		"port":           *port,
+		"replicaof":      *replicaof,
 		"appendonly":     *appendonly,
 		"appenddirname":  *appenddirname,
-		"port": *port,
 		"appendfilename": *appendfilename,
 		"appendfsync":    *appendfsync,
 	}
@@ -406,9 +408,16 @@ func handleClient(conn net.Conn) {
 			}
 
 			if section == "" || section == "replication" {
+				role := "master"
+				configMu.RLock()
+				if config["replicaof"] != "" {
+					role = "slave"
+				}
+				configMu.RUnlock()
+
 				info := strings.Join([]string{
 					"# Replication",
-					"role:master",
+					"role:" + role,
 				}, "\r\n")
 				resp := fmt.Sprintf("$%d\r\n%s\r\n", len(info), info)
 				conn.Write([]byte(resp))
