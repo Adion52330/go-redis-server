@@ -113,6 +113,37 @@ func initConfig() {
 
 }
 
+func connectToMaster(replicaof string) {
+	parts := strings.Fields(replicaof)
+	if len(parts) != 2 {
+		fmt.Println("Invalid replicaof value:", replicaof)
+		return
+	}
+
+	masterAddr := net.JoinHostPort(parts[0], parts[1])
+	conn, err := net.Dial("tcp", masterAddr)
+	if err != nil {
+		fmt.Println("Failed to connect to master:", err)
+		return
+	}
+	// Note: In later stages, you'll keep this connection open to complete
+	// the handshake (REPLCONF, PSYNC) and receive propagated commands.
+	defer conn.Close()
+
+	// Step 1: Send PING as a RESP array
+	if _, err := conn.Write([]byte("*1\r\n$4\r\nPING\r\n")); err != nil {
+		fmt.Println("Failed to send PING to master:", err)
+		return
+	}
+
+	// Read the +PONG response so the connection stays in sync
+	reader := bufio.NewReader(conn)
+	if _, err := reader.ReadString('\n'); err != nil {
+		fmt.Println("Failed to read PING response from master:", err)
+		return
+	}
+}
+
 func appendToAOF(rawCmd []byte) {
 	if aofFile == nil {
 		return
@@ -225,6 +256,10 @@ func main() {
 
 	// Uncomment the code below to pass the first stage
 	//
+	if config["replicaof"] != "" {
+		connectToMaster(config["replicaof"])
+	}
+
 	addr := "0.0.0.0:" + config["port"]
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
