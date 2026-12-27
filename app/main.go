@@ -399,6 +399,22 @@ func handleClient(conn net.Conn) {
 				resp := fmt.Sprintf("*3\r\n$9\r\nsubscribe\r\n$%d\r\n%s\r\n:%d\r\n", len(ch), ch, len(subscribed))
 				conn.Write([]byte(resp))
 			}
+		case "INFO":
+			section := ""
+			if len(parts) >= 5 {
+				section = strings.ToLower(parts[4])
+			}
+
+			if section == "" || section == "replication" {
+				info := strings.Join([]string{
+					"# Replication",
+					"role:master",
+				}, "\r\n")
+				resp := fmt.Sprintf("$%d\r\n%s\r\n", len(info), info)
+				conn.Write([]byte(resp))
+			} else {
+				conn.Write([]byte("$0\r\n\r\n"))
+			}
 		}
 	}
 }
