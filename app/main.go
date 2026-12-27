@@ -235,6 +235,15 @@ func connectToMaster(replicaof string) {
 					}
 				}
 			}
+
+		case "REPLCONF":
+			if len(args) >= 2 && strings.ToUpper(args[1]) == "GETACK" {
+				ack := "*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$1\r\n0\r\n"
+				if _, err := conn.Write([]byte(ack)); err != nil {
+					fmt.Println("Failed to send REPLCONF ACK:", err)
+					return
+				}
+			}
 		}
 	}
 }
