@@ -32,6 +32,7 @@ A Redis-compatible in-memory key-value server written from scratch in Go. Built 
 ### Build & Run (Default Master on port 6379)
 ```bash
 go run .
+```
 
 ## Benchmarks
 
