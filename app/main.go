@@ -165,6 +165,18 @@ func connectToMaster(replicaof string) {
 		fmt.Println("Failed to read REPLCONF capa psync2 response:", err)
 		return
 	}
+
+	psyncCmd := "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n"
+	if _, err := conn.Write([]byte(psyncCmd)); err != nil {
+		fmt.Println("Failed to send PSYNC:", err)
+		return
+	}
+
+	// Read the +FULLRESYNC <REPL_ID> 0 response line
+	if _, err := reader.ReadString('\n'); err != nil {
+		fmt.Println("Failed to read PSYNC response from master:", err)
+		return
+	}
 }
 
 func appendToAOF(rawCmd []byte) {
